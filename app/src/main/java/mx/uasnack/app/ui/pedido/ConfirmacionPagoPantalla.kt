@@ -12,7 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
@@ -38,7 +43,7 @@ import mx.uasnack.app.ui.tema.EstiloDatos
 @Composable
 fun ConfirmacionPagoPantalla(
     alVolver: () -> Unit,
-    alPedidoConfirmado: (String, String?) -> Unit,
+    alPedidoConfirmado: (EventoCobro.IrAPedidoConfirmado) -> Unit,
     viewModel: CobroViewModel = viewModel(
         factory = CobroViewModel.Fabrica
     )
@@ -76,10 +81,7 @@ fun ConfirmacionPagoPantalla(
                 }
 
                 is EventoCobro.IrAPedidoConfirmado -> {
-                    alPedidoConfirmado(
-                        evento.codigoPedido,
-                        evento.hora
-                    )
+                    alPedidoConfirmado(evento)
                 }
             }
         }
@@ -230,19 +232,26 @@ fun ConfirmacionPagoPantalla(
                     }
 
                     estado.error?.let { mensaje ->
-                        Text(
-                            text = mensaje,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(
-                                horizontal = 16.dp,
-                                vertical = 8.dp
+                        if (estado.enBandeja) {
+                            // #184: no es un error, es un aviso. El pedido está guardado.
+                            AvisoEnBandeja(mensaje)
+                        } else {
+                            Text(
+                                text = mensaje,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(
+                                    horizontal = 16.dp,
+                                    vertical = 8.dp
+                                )
                             )
-                        )
+                        }
                     }
 
                     BotonPrincipal(
-                        texto = if (estado.pedidoCreado == null) {
+                        texto = if (estado.enBandeja) {
+                            "Reintentar ahora"
+                        } else if (estado.pedidoCreado == null) {
                             "Confirmar y pagar"
                         } else {
                             "Volver a intentar pago"
@@ -260,6 +269,29 @@ fun ConfirmacionPagoPantalla(
                     )
                 }
             }
+        }
+    }
+}
+
+// #184: el pedido se hizo sin señal y espera en la bandeja de salida
+@Composable
+private fun AvisoEnBandeja(mensaje: String) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.CloudOff, contentDescription = null)
+            Text(text = mensaje, style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

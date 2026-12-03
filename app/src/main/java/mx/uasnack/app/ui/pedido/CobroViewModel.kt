@@ -7,19 +7,25 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mx.uasnack.app.data.red.ErrorApi
 import mx.uasnack.app.data.red.aErrorApi
 import mx.uasnack.app.data.red.dto.CrearPedidoRequest
+import mx.uasnack.app.data.red.dto.FranjaPedidoRequest
 import mx.uasnack.app.data.red.dto.LineaPedidoRequest
 import mx.uasnack.app.data.repositorio.CarritoRepository
+import mx.uasnack.app.data.repositorio.CatalogoRepository
 import mx.uasnack.app.data.repositorio.PedidoRepository
 import mx.uasnack.app.domain.modelo.Carrito
+import mx.uasnack.app.domain.modelo.EnvioDeBandeja
 import mx.uasnack.app.domain.modelo.PedidoCreado
 import mx.uasnack.app.ui.navegacion.Rutas
 import mx.uasnack.app.uasnackApp
@@ -35,7 +41,9 @@ data class CobroUiState(
     val modoRetiro: String = "",
     val franja: String? = null,
     val error: String? = null,
-    val pagoCompletado: Boolean = false
+    val pagoCompletado: Boolean = false,
+    // #184: sin señal, el pedido quedó en la bandeja de salida y se enviará solo
+    val enBandeja: Boolean = false
 )
 
 // Eventos de una sola ejecución. No deben guardarse en el StateFlow.
@@ -44,16 +52,21 @@ sealed interface EventoCobro {
         val pedido: PedidoCreado
     ) : EventoCobro
 
+    // Lo que muestra Pedido confirmado (#196)
     data class IrAPedidoConfirmado(
         val codigoPedido: String,
-        val hora: String?
+        val hora: String?,
+        val fin: String? = null,
+        val tienda: String? = null,
+        val total: String? = null
     ) : EventoCobro
 }
 
 class CobroViewModel(
     private val estadoGuardado: SavedStateHandle,
     private val carritoRepository: CarritoRepository,
-    private val pedidoRepository: PedidoRepository
+    private val pedidoRepository: PedidoRepository,
+    private val catalogoRepository: CatalogoRepository
 ) : ViewModel() {
 
     private val idTienda: Int =
@@ -90,7 +103,13 @@ class CobroViewModel(
             estadoGuardado[CLAVE_IDEMPOTENCIA] = value
         }
 
+    // #184: escucha a la bandeja mientras esta pantalla espera un pedido hecho sin señal
+    private var escuchaBandeja: Job? = null
+
     init {
+        // Si Android recreó la pantalla con un pedido aún en la bandeja, se sigue esperando
+        if (pedidoRestaurado == null) llaveIdempotenciaActual?.let { escucharBandeja(it) }
+
         // El carrito es la fuente de datos local para construir la petición.
         viewModelScope.launch {
             carritoRepository.carrito().collect { carrito ->
@@ -151,7 +170,7 @@ class CobroViewModel(
         val solicitud = CrearPedidoRequest(
             idTienda = idTienda,
             modoRetiro = modoRetiro,
-            franja = if (modoRetiro == "franja") franja else null,
+            franja = if (modoRetiro == "franja") franjaDelPedido(franja) else null,
             lineas = actual.carrito.lineas.map { linea ->
                 LineaPedidoRequest(
                     idProducto = linea.idProducto,
@@ -179,39 +198,77 @@ class CobroViewModel(
             )
 
             if (resultado.isSuccess) {
-                val pedido = resultado.getOrThrow()
-
-                guardarPedido(pedido)
-
-                _uiState.update {
-                    it.copy(
-                        procesando = false,
-                        pedidoCreado = pedido,
-                        error = null
-                    )
-                }
-
-                // El pedido ya existe en el servidor. No se debe volver a crear
-                // aunque el pago se cancele o falle.
-                runCatching {
-                    carritoRepository.vaciar()
-                }
-
-                _eventos.send(EventoCobro.AbrirPaymentSheet(pedido))
+                pedidoListo(resultado.getOrThrow())
             } else {
-                val mensaje = resultado.exceptionOrNull()
-                    ?.aErrorApi()
-                    ?.mensaje
-                    ?: "No se pudo crear el pedido."
+                val error = resultado.exceptionOrNull()?.aErrorApi()
 
-                _uiState.update {
-                    it.copy(
-                        procesando = false,
-                        error = mensaje
-                    )
+                if (error?.codigo == ErrorApi.EN_BANDEJA) {
+                    // #184: sin señal. El pedido quedó guardado; cuando el Worker lo mande,
+                    // escucharBandeja abre el pago solo.
+                    _uiState.update {
+                        it.copy(procesando = false, enBandeja = true, error = error.mensaje)
+                    }
+                    escucharBandeja(clave)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            procesando = false,
+                            error = error?.mensaje ?: "No se pudo crear el pedido."
+                        )
+                    }
                 }
                 // No borramos llaveIdempotenciaActual.
                 // El siguiente intento utilizará la misma clave.
+            }
+        }
+    }
+
+    // El servidor ya creó el pedido (directo o desde la bandeja): se guarda y se abre el pago
+    private suspend fun pedidoListo(pedido: PedidoCreado) {
+        if (_uiState.value.pedidoCreado != null) return
+
+        guardarPedido(pedido)
+        escuchaBandeja?.cancel()
+
+        _uiState.update {
+            it.copy(
+                procesando = false,
+                pedidoCreado = pedido,
+                enBandeja = false,
+                error = null
+            )
+        }
+
+        // El pedido ya existe en el servidor. No se debe volver a crear
+        // aunque el pago se cancele o falle.
+        runCatching {
+            carritoRepository.vaciar()
+        }
+
+        _eventos.send(EventoCobro.AbrirPaymentSheet(pedido))
+    }
+
+    // #184: espera a que EnviarBandejaWorker mande el pedido de esa clave
+    private fun escucharBandeja(clave: String) {
+        escuchaBandeja?.cancel()
+        escuchaBandeja = viewModelScope.launch {
+            pedidoRepository.observarEnvio(clave).collect { envio ->
+                when (envio) {
+                    is EnvioDeBandeja.Enviado -> {
+                        pedidoListo(envio.pedido)
+                        pedidoRepository.olvidarEnvio(clave)
+                    }
+
+                    is EnvioDeBandeja.Rechazado -> {
+                        // El servidor dijo que no: el siguiente intento es un pedido nuevo, con otra clave
+                        llaveIdempotenciaActual = null
+                        _uiState.update { it.copy(enBandeja = false, error = envio.mensaje) }
+                        pedidoRepository.olvidarEnvio(clave)
+                        escuchaBandeja?.cancel()
+                    }
+
+                    EnvioDeBandeja.Pendiente, null -> Unit
+                }
             }
         }
     }
@@ -250,7 +307,10 @@ class CobroViewModel(
                     _eventos.send(
                         EventoCobro.IrAPedidoConfirmado(
                             codigoPedido = pedido.codigoPedido,
-                            hora = pedido.franjaInicio
+                            hora = pedido.franjaInicio,
+                            fin = pedido.franjaFin,
+                            tienda = nombreDeLaTienda(),
+                            total = pedido.total
                         )
                     )
                 }
@@ -275,6 +335,19 @@ class CobroViewModel(
         }
     }
 
+
+    // Elección de retiro manda la franja como "2026-11-09 11:30"; el backend la pide separada
+    private fun franjaDelPedido(franja: String?): FranjaPedidoRequest? {
+        val (fecha, inicio) = franja?.trim()?.split(" ")?.takeIf { it.size == 2 } ?: return null
+        return FranjaPedidoRequest(fecha = fecha, inicio = inicio)
+    }
+
+    // Nombre de la tienda para Pedido confirmado (#196). Sale de la caché de tiendas (Room), que ya
+    // se llenó al abrir Tiendas; si no está, la pantalla simplemente no lo muestra.
+    private suspend fun nombreDeLaTienda(): String? =
+        runCatching {
+            catalogoRepository.tiendas().first().firstOrNull { it.id == idTienda }?.nombre
+        }.getOrNull()
 
     private fun guardarPedido(pedido: PedidoCreado) {
         estadoGuardado[CODIGO_PEDIDO] = pedido.codigoPedido
@@ -321,7 +394,8 @@ class CobroViewModel(
                 CobroViewModel(
                     estadoGuardado = createSavedStateHandle(),
                     carritoRepository = app.carritoRepository,
-                    pedidoRepository = app.pedidoRepository
+                    pedidoRepository = app.pedidoRepository,
+                    catalogoRepository = app.catalogoRepository
                 )
             }
         }

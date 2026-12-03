@@ -57,9 +57,18 @@ data class CrearPedidoRequest(
     @SerialName("id_tienda") val idTienda: Int,
     // "franja" o "voy_saliendo"
     @SerialName("modo_retiro") val modoRetiro: String,
-    // "2026-11-09 11:30"; null en "voy saliendo"
-    val franja: String? = null,
+    // La franja tal como llegó de GET /tiendas/{id}/franjas (fecha e inicio); null en "voy saliendo".
+    // El backend (#148) la valida como objeto: { "fecha": "2026-11-09", "inicio": "11:30" }
+    val franja: FranjaPedidoRequest? = null,
     val lineas: List<LineaPedidoRequest>
+)
+
+@Serializable
+data class FranjaPedidoRequest(
+    // "2026-11-09"
+    val fecha: String,
+    // "11:30"
+    val inicio: String
 )
 
 @Serializable
@@ -94,10 +103,25 @@ data class DatosPagoDto(
 data class PagoDto(
     val id: Int,
     @SerialName("codigo_pedido") val codigoPedido: String,
-    val monto: String,
-    // "pendiente", "pagado", "reembolsado" o "fallido"
+    // Nombre de la tienda (HU-09, CA-02)
+    val tienda: String? = null,
+    @Serializable(with = DecimalComoTexto::class) val monto: String,
+    // "pagado", "reembolsado" o "fallido" (los "pendiente" no llegan: el alumno no confirmó ese cobro)
     val estado: String,
+    // ISO 8601: "2026-11-09T11:21:00-06:00"
     @SerialName("creado_en") val creadoEn: String
+)
+
+// Respuesta completa de GET /pagos: una página (de 20) y el total para saber si hay más (#72)
+@Serializable
+data class PagosDto(
+    val datos: List<PagoDto>,
+    val meta: TotalDto = TotalDto()
+)
+
+@Serializable
+data class TotalDto(
+    val total: Int = 0
 )
 
 // Una tarjeta de GET /pagos/metodos (#188 del backend)

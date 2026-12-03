@@ -4,25 +4,24 @@ import mx.uasnack.app.data.red.ErrorApi
 import mx.uasnack.app.data.red.ApiService
 import mx.uasnack.app.data.red.dto.aDominio
 import mx.uasnack.app.domain.modelo.MetodoPago
-import mx.uasnack.app.domain.modelo.Pago
+import mx.uasnack.app.domain.modelo.PaginaPagos
 
-// ESQUELETO (Sprint 04). Única puerta de la app para los pagos del alumno.
-// Cada función la completa su tarea:
-//   pagos() → #186 (Daniel), con paginación
-//   metodos(), agregarMetodo(), eliminarMetodo() → #190 (Josef)
-// Por ahora regresan DATOS DE EJEMPLO para que Historial (#72) y Métodos de pago (#191) se puedan
-// hacer sin esperar al backend. Quien la complete cambia SOLO el contenido.
-@Suppress("UNUSED_PARAMETER", "unused")
+// Única puerta de la app para los pagos del alumno (Sprint 04).
+//   pagos() → #186 y #72: historial paginado de 20 en 20
+//   metodos(), agregarMetodo(), eliminarMetodo() → #190 y #191
+// Siempre van a la red, sin caché. Los errores regresan como Result.failure con su ErrorApi.
 class PagoRepository(
     private val api: ApiService
 ) {
 
-    // GET /pagos
-    suspend fun pagos(pagina: Int = 1): Result<List<Pago>> = runCatching {
-        api.obtenerPagos(pagina = pagina).datos.map { it.aDominio() }
+    // GET /pagos?pagina=N. Del más nuevo al más viejo; con el total se sabe si hay más páginas.
+    suspend fun pagos(pagina: Int = 1): Result<PaginaPagos> = intentar {
+        val respuesta = api.obtenerPagos(pagina = pagina)
+        PaginaPagos(
+            pagos = respuesta.datos.map { it.aDominio() },
+            total = respuesta.meta.total
+        )
     }
-
-
 
     // GET /pagos/metodos
     suspend fun metodos(): Result<List<MetodoPago>> = intentar {
@@ -51,17 +50,5 @@ class PagoRepository(
         Result.success(bloque())
     } catch (e: ErrorApi) {
         Result.failure(e)
-    }
-
-    private companion object {
-        val PAGOS_DE_EJEMPLO = listOf(
-            Pago(
-                id = 12,
-                codigoPedido = "TA-2451",
-                monto = "85.00",
-                estado = "pagado",
-                creadoEn = "2026-11-09 11:21:00"
-            )
-        )
     }
 }

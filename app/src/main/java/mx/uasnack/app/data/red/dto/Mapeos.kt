@@ -35,6 +35,7 @@ fun FacultadDto.aDominio() = Facultad(
 fun PagoDto.aDominio() = Pago(
     id = id,
     codigoPedido = codigoPedido,
+    tienda = tienda,
     monto = monto,
     estado = estado,
     creadoEn = creadoEn

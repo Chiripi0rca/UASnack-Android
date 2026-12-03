@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import mx.uasnack.app.data.local.CarritoAlmacen
 import mx.uasnack.app.data.local.SesionAlmacen
 import mx.uasnack.app.data.local.UasnackBaseDatos
+import mx.uasnack.app.data.local.bandeja.EnviarBandejaWorker
 import mx.uasnack.app.data.local.dataStoreCarrito
 import mx.uasnack.app.data.local.dataStoreSesion
 import mx.uasnack.app.data.red.ApiService
@@ -59,7 +60,7 @@ class UasnackApp : Application() {
     val recuperacionPasswordRepository: RecuperacionPasswordRepository by lazy {
         RecuperacionPasswordRepository(api)
     }
-    // Base de datos local (Room): hoy solo la caché del catálogo
+    // Base de datos local (Room): la caché del catálogo y la bandeja de salida (#184)
     val baseDatos: UasnackBaseDatos by lazy { UasnackBaseDatos.crear(this) }
 
     // Lo que usarán los ViewModels de Tiendas, Catálogo y Detalle de producto (#228)
@@ -68,8 +69,15 @@ class UasnackApp : Application() {
     // Lo que usarán Detalle de producto (#51) y Carrito (#170). Se guarda en DataStore (#231).
     val carritoRepository: CarritoRepository by lazy { CarritoRepository(CarritoAlmacen(dataStoreCarrito)) }
 
-    // Lo que usarán Elección de retiro (#55) y el panel "Voy saliendo" (#60). Siempre va a la red.
-    val pedidoRepository: PedidoRepository by lazy { PedidoRepository(api) }
+    // Lo que usarán Elección de retiro (#55), "Voy saliendo" (#60) y Confirmación y pago (#195).
+    // Con la bandeja de salida (#184): sin señal, el pedido se guarda y EnviarBandejaWorker lo manda.
+    val pedidoRepository: PedidoRepository by lazy {
+        PedidoRepository(
+            api = api,
+            bandeja = baseDatos.pedidoPendienteDao(),
+            programarEnvio = { EnviarBandejaWorker.programar(this) }
+        )
+    }
 
     // Lo que usarán Historial de pagos (#72) y Métodos de pago (#191)
     val pagoRepository: PagoRepository by lazy { PagoRepository(api) }

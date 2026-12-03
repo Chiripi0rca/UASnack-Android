@@ -29,7 +29,7 @@ object Rutas {
     // Pantallas del grafo principal (con sesión)
     const val TIENDAS = "tiendas"
 
-    // Destinos de la barra inferior (#229). Pedidos, Pagos y Perfil todavía son pantallas pendientes.
+    // Destinos de la barra inferior (#229). Pagos abre el Historial de pagos (#72).
     const val PEDIDOS = "pedidos"
     const val PAGOS = "pagos"
     const val PERFIL = "perfil"
@@ -72,13 +72,26 @@ object Rutas {
     fun confirmacion(idTienda: Int, modoRetiro: String, franja: String?) =
         "confirmacion/$idTienda?$ARG_MODO_RETIRO=$modoRetiro&$ARG_FRANJA=${Uri.encode(franja.orEmpty())}"
 
-    // Pedido confirmado (#196). Recibe el folio y la hora en la ruta: la consulta del pedido
-    // (GET /pedidos/{codigo}) llega hasta el Sprint 5.
+    // Pedido confirmado (#196). Todo lo que muestra viaja en la ruta: la consulta del pedido
+    // (GET /pedidos/{codigo}) llega hasta el Sprint 5. hora y fin van vacíos en "voy saliendo".
     const val ARG_CODIGO_PEDIDO = "codigoPedido"
     const val ARG_HORA = "hora"
-    const val PEDIDO_CONFIRMADO = "pedido-confirmado/{$ARG_CODIGO_PEDIDO}?$ARG_HORA={$ARG_HORA}"
-    fun pedidoConfirmado(codigoPedido: String, hora: String?) =
-        "pedido-confirmado/${Uri.encode(codigoPedido)}?$ARG_HORA=${Uri.encode(hora.orEmpty())}"
+    const val ARG_FIN = "fin"
+    const val ARG_TIENDA = "tienda"
+    const val ARG_TOTAL = "total"
+    const val PEDIDO_CONFIRMADO = "pedido-confirmado/{$ARG_CODIGO_PEDIDO}" +
+        "?$ARG_HORA={$ARG_HORA}&$ARG_FIN={$ARG_FIN}&$ARG_TIENDA={$ARG_TIENDA}&$ARG_TOTAL={$ARG_TOTAL}"
+    fun pedidoConfirmado(
+        codigoPedido: String,
+        hora: String?,
+        fin: String? = null,
+        tienda: String? = null,
+        total: String? = null
+    ) = "pedido-confirmado/${Uri.encode(codigoPedido)}" +
+        "?$ARG_HORA=${Uri.encode(hora.orEmpty())}" +
+        "&$ARG_FIN=${Uri.encode(fin.orEmpty())}" +
+        "&$ARG_TIENDA=${Uri.encode(tienda.orEmpty())}" +
+        "&$ARG_TOTAL=${Uri.encode(total.orEmpty())}"
 
     // Métodos de pago (#191). Empieza con "pagos/" para que la barra siga marcando la pestaña Pagos.
     const val METODOS_PAGO = "pagos/metodos"

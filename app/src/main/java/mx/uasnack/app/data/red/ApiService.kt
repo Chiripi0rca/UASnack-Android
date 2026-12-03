@@ -11,7 +11,7 @@ import mx.uasnack.app.data.red.dto.LoginRequest
 import mx.uasnack.app.data.red.dto.MetodoPagoDto
 import mx.uasnack.app.data.red.dto.ObjetoDto
 import mx.uasnack.app.data.red.dto.OlvidePasswordRequest
-import mx.uasnack.app.data.red.dto.PagoDto
+import mx.uasnack.app.data.red.dto.PagosDto
 import mx.uasnack.app.data.red.dto.PedidoCreadoDto
 import mx.uasnack.app.data.red.dto.PerfilRespuestaDto
 import mx.uasnack.app.data.red.dto.ProductoDto
@@ -123,7 +123,7 @@ interface ApiService {
 
     // Pagos y reembolsos del alumno (#69 del backend). Lo usa PagoRepository (#186).
     @GET("pagos")
-    suspend fun obtenerPagos(@Query("pagina") pagina: Int = 1): ListaDto<PagoDto>
+    suspend fun obtenerPagos(@Query("pagina") pagina: Int = 1): PagosDto
 
     // Tarjetas guardadas (#188 del backend)
     @GET("pagos/metodos")

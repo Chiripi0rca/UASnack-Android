@@ -40,16 +40,7 @@ fun BarraInferior(navController: NavController) {
             NavigationBarItem(
                 selected = destino.ruta == destinoActivo,
                 onClick = {
-
-                    // Mientras se integra el historial (#72), la pestaña Pagos
-                    // abre directamente Métodos de pago (#191).
-                    val rutaDestino = if (destino.ruta == Rutas.PAGOS) {
-                        Rutas.METODOS_PAGO
-                    } else {
-                        destino.ruta
-                    }
-
-                    navController.navigate(rutaDestino) {
+                    navController.navigate(destino.ruta) {
 
                         popUpTo(navController.graph.findStartDestination().id) {
                             saveState = true

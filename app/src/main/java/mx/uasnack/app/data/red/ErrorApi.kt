@@ -36,11 +36,16 @@ class ErrorApi(
 
         // Códigos que pone la app cuando no hay respuesta del servidor que leer
         const val SIN_CONEXION = "SIN_CONEXION"
+        // Pedido hecho sin señal: quedó en la bandeja de salida y se enviará solo (#184)
+        const val EN_BANDEJA = "EN_BANDEJA"
         const val ERROR_DESCONOCIDO = "ERROR_DESCONOCIDO"
 
         // Los mismos textos que la PWA (shared/api/cliente.js)
         const val MENSAJE_SIN_CONEXION = "No hay conexión. Revisa tu internet e intenta de nuevo."
         const val MENSAJE_DESCONOCIDO = "Ocurrió un error inesperado."
+        const val MENSAJE_EN_BANDEJA =
+            "No hay señal. Guardamos tu pedido y lo enviaremos en cuanto vuelva la conexión; " +
+                "después podrás pagarlo aquí mismo."
     }
 }
 

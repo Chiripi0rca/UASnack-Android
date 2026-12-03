@@ -25,6 +25,8 @@ import mx.uasnack.app.ui.acceso.OlvidePasswordPantalla
 import mx.uasnack.app.ui.acceso.NuevaPasswordPantalla
 import mx.uasnack.app.ui.perfil.CambiarPasswordPantalla
 import mx.uasnack.app.ui.pedido.ConfirmacionPagoPantalla
+import mx.uasnack.app.ui.pedido.PedidoConfirmadoPantalla
+import mx.uasnack.app.ui.pagos.HistorialPagosPantalla
 import mx.uasnack.app.ui.pagos.MetodosPagoPantalla
 
 // Todas las pantallas de la app y cómo se pasa de una a otra.
@@ -254,12 +256,15 @@ fun NavegacionUASnack(sesionRepository: SesionRepository) {
                         alVolver = {
                             navController.popBackStack()
                         },
-                        alPedidoConfirmado = { codigoPedido, hora ->
+                        alPedidoConfirmado = { confirmado ->
 
                             navController.navigate(
                                 Rutas.pedidoConfirmado(
-                                    codigoPedido = codigoPedido,
-                                    hora = hora
+                                    codigoPedido = confirmado.codigoPedido,
+                                    hora = confirmado.hora,
+                                    fin = confirmado.fin,
+                                    tienda = confirmado.tienda,
+                                    total = confirmado.total
                                 )
                             ) {
                                 // El pedido ya fue creado; no regresar al carrito
@@ -275,27 +280,46 @@ fun NavegacionUASnack(sesionRepository: SesionRepository) {
                 }
             }
 
-            // Destino provisional: la pantalla definitiva pertenece a #196.
+            // Pedido confirmado (#196). Los datos llegan en la ruta; los vacíos se toman como null.
             composable(
                 route = Rutas.PEDIDO_CONFIRMADO,
                 arguments = listOf(
-                    navArgument(Rutas.ARG_CODIGO_PEDIDO) {
-                        type = NavType.StringType
-                    },
-                    navArgument(Rutas.ARG_HORA) {
-                        type = NavType.StringType
-                        defaultValue = ""
-                    }
+                    navArgument(Rutas.ARG_CODIGO_PEDIDO) { type = NavType.StringType },
+                    navArgument(Rutas.ARG_HORA) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(Rutas.ARG_FIN) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(Rutas.ARG_TIENDA) { type = NavType.StringType; defaultValue = "" },
+                    navArgument(Rutas.ARG_TOTAL) { type = NavType.StringType; defaultValue = "" }
                 )
-            ) {
+            ) { entrada ->
+                val argumentos = entrada.arguments
+                fun argumento(nombre: String) = argumentos?.getString(nombre)?.takeIf { it.isNotBlank() }
+
                 ConBarraInferior(navController) {
-                    PantallaPendiente("Pedido confirmado (#196)")
+                    PedidoConfirmadoPantalla(
+                        codigoPedido = argumento(Rutas.ARG_CODIGO_PEDIDO).orEmpty(),
+                        horaInicio = argumento(Rutas.ARG_HORA),
+                        horaFin = argumento(Rutas.ARG_FIN),
+                        tienda = argumento(Rutas.ARG_TIENDA),
+                        total = argumento(Rutas.ARG_TOTAL),
+                        // Al inicio (Tiendas), sacando de la pila todo lo del pedido ya pagado
+                        alIrAlInicio = {
+                            navController.navigate(Rutas.TIENDAS) {
+                                popUpTo(Rutas.TIENDAS) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    )
                 }
             }
 
             // Destinos de la barra que aún no tienen pantalla (#229)
             composable(Rutas.PEDIDOS) { ConBarraInferior(navController) { PantallaPendiente("Pedidos") } }
-            composable(Rutas.PAGOS) { ConBarraInferior(navController) { PantallaPendiente("Pagos") } }
+            // Historial de pagos (#72). Desde ahí se abre Métodos de pago (#191).
+            composable(Rutas.PAGOS) {
+                ConBarraInferior(navController) {
+                    HistorialPagosPantalla(alIrAMetodosPago = { navController.navigate(Rutas.METODOS_PAGO) })
+                }
+            }
             // Métodos de pago (#191).
             composable(Rutas.METODOS_PAGO) { ConBarraInferior(navController) { MetodosPagoPantalla() } }
             composable(Rutas.PERFIL) {

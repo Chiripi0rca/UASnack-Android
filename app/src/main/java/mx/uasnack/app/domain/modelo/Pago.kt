@@ -16,14 +16,23 @@ data class PedidoCreado(
     val stripeAccount: String
 )
 
-// Un renglón del historial de pagos
+// Un renglón del historial de pagos (#72)
 data class Pago(
     val id: Int,
     val codigoPedido: String,
+    val tienda: String?,
+    // "85.00", siempre positivo: el signo lo pone la pantalla según el estado
     val monto: String,
-    // "pendiente", "pagado", "reembolsado" o "fallido"
+    // "pagado", "reembolsado" o "fallido"
     val estado: String,
+    // ISO 8601, como lo manda el servidor
     val creadoEn: String
+)
+
+// Una página del historial: los pagos y cuántos hay en total, para saber si falta cargar más
+data class PaginaPagos(
+    val pagos: List<Pago>,
+    val total: Int
 )
 
 // Una tarjeta guardada. La tarjeta completa solo la conoce Stripe.
@@ -33,3 +42,15 @@ data class MetodoPago(
     val ultimos4: String,
     val vence: String
 )
+
+// Cómo va un pedido de la bandeja de salida (#184), visto por Confirmación y pago
+sealed interface EnvioDeBandeja {
+    // Sin señal todavía: se mandará solo cuando vuelva la conexión
+    data object Pendiente : EnvioDeBandeja
+
+    // Ya llegó al servidor: con esto se abre el pago
+    data class Enviado(val pedido: PedidoCreado) : EnvioDeBandeja
+
+    // El servidor no lo aceptó (sin existencias, franja llena…): mensaje para mostrar tal cual
+    data class Rechazado(val mensaje: String) : EnvioDeBandeja
+}

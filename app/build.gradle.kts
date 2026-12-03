@@ -108,6 +108,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
 
+    // Bandeja de salida (#184): WorkManager reenvía los pedidos hechos sin señal
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Pagos con Stripe (PaymentSheet)
     implementation(libs.stripe.android)
 
