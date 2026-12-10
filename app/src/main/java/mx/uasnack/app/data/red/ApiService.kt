@@ -18,6 +18,7 @@ import mx.uasnack.app.data.red.dto.ProductoDto
 import mx.uasnack.app.data.red.dto.ReenviarCodigoRequest
 import mx.uasnack.app.data.red.dto.RegistroRequest
 import mx.uasnack.app.data.red.dto.RestablecerPasswordRequest
+import mx.uasnack.app.data.red.dto.SeguimientoDto
 import mx.uasnack.app.data.red.dto.SesionDto
 import mx.uasnack.app.data.red.dto.SetupIntentDto
 import mx.uasnack.app.data.red.dto.TiendaDto
@@ -136,4 +137,15 @@ interface ApiService {
     // 204 sin contenido (#65 del backend)
     @DELETE("pagos/metodos/{id}")
     suspend fun eliminarMetodoPago(@Path("id") id: String)
+
+    // --- Sprint 05 ---
+
+    // El pedido para la pantalla de Seguimiento (#79 del backend). Lo usa SeguimientoRepository (#81).
+    @GET("pedidos/{codigo}")
+    suspend fun obtenerPedido(@Path("codigo") codigo: String): ObjetoDto<SeguimientoDto>
+
+    // Cancela antes de que la tienda acepte (#95 del backend). Regresa el pedido ya cancelado.
+    // 409 NO_CANCELABLE si la tienda ya lo aceptó. Lo usa SeguimientoRepository (#97).
+    @POST("pedidos/{codigo}/cancelar")
+    suspend fun cancelarPedido(@Path("codigo") codigo: String): ObjetoDto<SeguimientoDto>
 }
